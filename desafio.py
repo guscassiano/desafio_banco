@@ -1,3 +1,28 @@
+### Versão 1.0
+# Criar funções com as regras:
+    # Deposito: positional only
+    # Saque: keyword only
+    # Extrato: keyword only and positional only
+
+### Versão 1.1
+# Criar funções para criação de usuário e conta:
+    # Usuário deve conter:
+        # Nome;
+        # Data nascimento;
+        # CPF - Somente números pois não pode haver dois iguais;
+        # endereço - Formato: logradouro, num - bairro - cidade/sigla estado
+    # Conta deve conter:
+        # Agência - fixo: 0001;
+        # Número da conta - sequencial iniciando em 1;
+        # usuário - Pode ter mais de uma conta, mas a conta pode ter só um usuário
+
+### Versão 1.2
+# Criar funções para criação de usuário e conta:
+    # Listar usuários;
+    # Lista conta.
+
+
+
 menu = """
 
 [u] Criar Usuário
