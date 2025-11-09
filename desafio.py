@@ -1,223 +1,434 @@
-### Versão 1.0
-# Criar funções com as regras:
-    # Deposito: positional only
-    # Saque: keyword only
-    # Extrato: keyword only and positional only
+import textwrap
+from abc import ABC, abstractmethod
+from datetime import datetime
+from pathlib import Path
 
-### Versão 1.1
-# Criar funções para criação de usuário e conta:
-    # Usuário deve conter:
-        # Nome;
-        # Data nascimento;
-        # CPF - Somente números pois não pode haver dois iguais;
-        # endereço - Formato: logradouro, num - bairro - cidade/sigla estado
-    # Conta deve conter:
-        # Agência - fixo: 0001;
-        # Número da conta - sequencial iniciando em 1;
-        # usuário - Pode ter mais de uma conta, mas a conta pode ter só um usuário
-
-### Versão 1.2
-# Criar funções para criação de usuário e conta:
-    # Listar usuários;
-    # Lista conta.
+caminho = Path(__file__).parent
 
 
+class ContasIterador:
+    def __init__(self, contas):
+        self.contas = contas
+        self._index = 0
 
-menu = """
+    def __iter__(self):
+        return self
 
-[u] Criar Usuário
-[l] Listar Usuário
-[c] Criar Conta
-[a] Listar Contas
-[d] Depositar
-[s] Sacar
-[e] Extrato
-[q] Sair
-
-=> """
-
-saldo = 1500
-limite = 500
-extrato = ""
-numero_saques = 0
-LIMITE_SAQUES = 3
-usuarios = []
-contas = []
-nome_lista = []
-
-def criar_usuario():
-    nome = input('Entre com o nome do usuário: ' )
-
-    nascimento = input('Digite a data de nascimento: ')
-
-    cpf = (input('Digite somente os números do CPF: '))
-    while len(cpf) != 11:
-        cpf = input('CPF inválido! Digite um CPF válido: ')
-    for pessoa in usuarios:
-        if cpf == pessoa['cpf'] or len(cpf) != 11:
-            while cpf == pessoa['cpf'] or len(cpf) != 11:
-                if cpf == pessoa['cpf']:
-                    cpf = input('CPF já existente! Digite um CPF ainda não inserido: ')
-                if len(cpf) != 11:
-                    cpf = input('CPF inválido! Digite um CPF válido: ')
-
-    print('Endereço:')
-    rua = input('   Rua: ')
-    num = int(input('   Número: '))
-    bairro = input('    Bairro: ')
-    cidade = input('    Cidade: ')
-    estado = input('    Estado(UF): ')
-
-    pessoa = {
-        'nome': nome,
-        'data_nascimento': nascimento,
-        'cpf': cpf,
-        'endereco': f'{rua}, {num} - {bairro} - {cidade}/{estado}'
-    }
-
-    print(f'\nUsuário {pessoa["nome"]} cadastrado com sucesso!\n')
-
-    return pessoa
+    def __next__(self):
+        try:
+            conta = self.contas[self._index]
+            return f"""\
+            Agência:\t{conta.agencia}
+            Número:\t\t{conta.numero}
+            Titular:\t{conta.cliente.nome}
+            Saldo:\t\tR$ {conta.saldo:.2f}
+        """
+        except IndexError:
+            raise StopIteration
+        finally:
+            self._index += 1
 
 
-def listar_usuario():
-    cont = 1
-    print("\n================ USUÁRIOS ================")
-    for pessoa in usuarios:
-        print(f"""
-Usuário 0{cont}:
-    Nome: {pessoa['nome']}
-    Data: {pessoa['data_nascimento']}
-    CPF: {pessoa['cpf']}
-    Endereço: {pessoa['endereco']}""")
-        cont += 1
-    print("\n==========================================")
+class Cliente:
+    def __init__(self, endereco):
+        self.endereco = endereco
+        self.contas = []
+        self.indice_conta = 0
+
+    def realizar_transacao(self, conta, transacao):
+        if len(conta.historico.transacoes_do_dia()) >= 2:
+            print("\n@@@ Você excedeu o número de transações permitidas para hoje! @@@")
+            return
+
+        transacao.registrar(conta)
+
+    def adicionar_conta(self, conta):
+        self.contas.append(conta)
 
 
-def criar_conta(usuarios):
-    agencia = '0001'
+class PessoaFisica(Cliente):
+    def __init__(self, nome, data_nascimento, cpf, endereco):
+        super().__init__(endereco)
+        self.nome = nome
+        self.data_nascimento = data_nascimento
+        self.cpf = cpf
 
-    numero_conta = input('Entre com número da conta: ')
-    if numero_conta[0] != '1':
-        while numero_conta[0] != '1':
-            numero_conta = input('O número da conta deve iniciar com o dígito 1! Entre com número de conta válido: ')
-    for conta in contas:
-        if numero_conta == conta['numero_conta']:
-            while numero_conta == conta['numero_conta'] or numero_conta[0] != '1':
-                if numero_conta == conta['numero_conta']:
-                    numero_conta = input('Número de conta já existente! Entre com número de conta novo: ')
-                if numero_conta[0] != '1':
-                    numero_conta = input('O número da conta deve iniciar com o dígito 1! Entre com número de conta válido: ')
-
-    usuario_conta = input('Entre com o nome do usuário: ')
-    for pessoa in usuarios:
-        nome_lista.append(pessoa['nome'])
-    if not usuario_conta in nome_lista:
-        while not usuario_conta in nome_lista:
-            usuario_conta = input('Usuário não cadastrado! Entre com um usuário já existente: ')
-
-    conta = {
-        'agencia': agencia,
-        'numero_conta': numero_conta ,
-        'usuario': usuario_conta
-    }
-
-    print(f'Conta: {agencia} - Número: {numero_conta}\nCadastrada com sucesso!')
-
-    return conta
+    def __repr__(self) -> str:
+        return f"<{self.__class__.__name__}: ('{self.nome}', '{self.cpf}')>"
 
 
-def listar_conta():
-    cont = 1
-    print("\n================ CONTAS ================")
-    for conta in contas:
-        print(f"""
-Conta 0{cont}:
-    Nome: {conta['usuario']}
-    Agência: {conta['agencia']}
-    Número: {conta['numero_conta']}
-    """)
-        cont += 1
-    print("\n==========================================")
+class Conta:
+    def __init__(self, numero, cliente):
+        self._saldo = 0
+        self._numero = numero
+        self._agencia = "0001"
+        self._cliente = cliente
+        self._historico = Historico()
+
+    @classmethod
+    def nova_conta(cls, cliente, numero):
+        return cls(numero, cliente)
+
+    @property
+    def saldo(self):
+        return self._saldo
+
+    @property
+    def numero(self):
+        return self._numero
+
+    @property
+    def agencia(self):
+        return self._agencia
+
+    @property
+    def cliente(self):
+        return self._cliente
+
+    @property
+    def historico(self):
+        return self._historico
+
+    def sacar(self, valor):
+        saldo = self.saldo
+        excedeu_saldo = valor > saldo
+
+        if excedeu_saldo:
+            print("\n@@@ Operação falhou! Você não tem saldo suficiente. @@@")
+
+        elif valor > 0:
+            self._saldo -= valor
+            print("\n=== Saque realizado com sucesso! ===")
+            return True
+
+        else:
+            print("\n@@@ Operação falhou! O valor informado é inválido. @@@")
+
+        return False
+
+    def depositar(self, valor):
+        if valor > 0:
+            self._saldo += valor
+            print("\n=== Depósito realizado com sucesso! ===")
+        else:
+            print("\n@@@ Operação falhou! O valor informado é inválido. @@@")
+            return False
+
+        return True
 
 
-def deposito(saldo, valor, extrato, /):
-    if valor > 0:
-        saldo += valor
-        extrato += f"Depósito: R$ {valor:.2f}\n"
-    else:
-        print("Operação falhou! O valor informado é inválido.")
+class ContaCorrente(Conta):
+    def __init__(self, numero, cliente, limite=500, limite_saques=3):
+        super().__init__(numero, cliente)
+        self._limite = limite
+        self._limite_saques = limite_saques
 
-    return saldo, extrato
+    @classmethod
+    def nova_conta(cls, cliente, numero, limite, limite_saques):
+        return cls(numero, cliente, limite, limite_saques)
 
-def extrato_bancario(saldo, /, *, extrato):
+    def sacar(self, valor):
+        numero_saques = len(
+            [
+                transacao
+                for transacao in self.historico.transacoes
+                if transacao["tipo"] == Saque.__name__
+            ]
+        )
+
+        excedeu_limite = valor > self._limite
+        excedeu_saques = numero_saques >= self._limite_saques
+
+        if excedeu_limite:
+            print("\n@@@ Operação falhou! O valor do saque excede o limite. @@@")
+
+        elif excedeu_saques:
+            print("\n@@@ Operação falhou! Número máximo de saques excedido. @@@")
+
+        else:
+            return super().sacar(valor)
+
+        return False
+
+    def __repr__(self):
+        return f"<{self.__class__.__name__}: ('{self.agencia}', '{self.numero}', '{self.cliente.nome}')>"
+
+    def __str__(self):
+        return f"""\
+            Agência:\t{self.agencia}
+            C/C:\t\t{self.numero}
+            Titular:\t{self.cliente.nome}
+        """
+
+
+class Historico:
+    def __init__(self):
+        self._transacoes = []
+
+    @property
+    def transacoes(self):
+        return self._transacoes
+
+    def adicionar_transacao(self, transacao):
+        self._transacoes.append(
+            {
+                "tipo": transacao.__class__.__name__,
+                "valor": transacao.valor,
+                "data": datetime.now().strftime("%d-%m-%Y %H:%M:%S"),
+            }
+        )
+
+    def gerar_relatorio(self, tipo_transacao=None):
+        for transacao in self._transacoes:
+            if (
+                tipo_transacao is None
+                or transacao["tipo"].lower() == tipo_transacao.lower()
+            ):
+                yield transacao
+
+    def transacoes_do_dia(self):
+        data_atual = datetime.now().date()
+        transacoes = []
+        for transacao in self._transacoes:
+            data_transacao = datetime.strptime(
+                transacao["data"], "%d-%m-%Y %H:%M:%S"
+            ).date()
+            if data_atual == data_transacao:
+                transacoes.append(transacao)
+        return transacoes
+
+
+class Transacao(ABC):
+    @property
+    @abstractmethod
+    def valor(self):
+        pass
+
+    @classmethod
+    @abstractmethod
+    def registrar(self, conta):
+        pass
+
+
+class Saque(Transacao):
+    def __init__(self, valor):
+        self._valor = valor
+
+    @property
+    def valor(self):
+        return self._valor
+
+    def registrar(self, conta):
+        sucesso_transacao = conta.sacar(self.valor)
+
+        if sucesso_transacao:
+            conta.historico.adicionar_transacao(self)
+
+
+class Deposito(Transacao):
+    def __init__(self, valor):
+        self._valor = valor
+
+    @property
+    def valor(self):
+        return self._valor
+
+    def registrar(self, conta):
+        sucesso_transacao = conta.depositar(self.valor)
+
+        if sucesso_transacao:
+            conta.historico.adicionar_transacao(self)
+
+
+def log_transacao(func):
+    def envelope(*args, **kwargs):
+        resultado = func(*args, **kwargs)
+        data_hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(caminho / "log.txt", "a", encoding="utf-8") as arquivo:
+            arquivo.write(
+                f"[{data_hora}] Função '{func.__name__}' executada com argumentos {args} e {kwargs}."
+                "Retornou {resultado}\n"
+            )
+        return resultado
+
+    return envelope
+
+
+def menu():
+    menu = """\n
+    ================ MENU ================
+    [d]\tDepositar
+    [s]\tSacar
+    [e]\tExtrato
+    [nc]\tNova conta
+    [lc]\tListar contas
+    [nu]\tNovo usuário
+    [q]\tSair
+    => """
+    return input(textwrap.dedent(menu))
+
+
+def filtrar_cliente(cpf, clientes):
+    clientes_filtrados = [cliente for cliente in clientes if cliente.cpf == cpf]
+    return clientes_filtrados[0] if clientes_filtrados else None
+
+
+def recuperar_conta_cliente(cliente):
+    if not cliente.contas:
+        print("\n@@@ Cliente não possui conta! @@@")
+        return
+
+    # FIXME: não permite cliente escolher a conta
+    return cliente.contas[0]
+
+
+@log_transacao
+def depositar(clientes):
+    cpf = input("Informe o CPF do cliente: ")
+    cliente = filtrar_cliente(cpf, clientes)
+
+    if not cliente:
+        print("\n@@@ Cliente não encontrado! @@@")
+        return
+
+    valor = float(input("Informe o valor do depósito: "))
+    transacao = Deposito(valor)
+
+    conta = recuperar_conta_cliente(cliente)
+    if not conta:
+        return
+
+    cliente.realizar_transacao(conta, transacao)
+
+
+@log_transacao
+def sacar(clientes):
+    cpf = input("Informe o CPF do cliente: ")
+    cliente = filtrar_cliente(cpf, clientes)
+
+    if not cliente:
+        print("\n@@@ Cliente não encontrado! @@@")
+        return
+
+    valor = float(input("Informe o valor do saque: "))
+    transacao = Saque(valor)
+
+    conta = recuperar_conta_cliente(cliente)
+    if not conta:
+        return
+
+    cliente.realizar_transacao(conta, transacao)
+
+
+@log_transacao
+def exibir_extrato(clientes):
+    cpf = input("Informe o CPF do cliente: ")
+    cliente = filtrar_cliente(cpf, clientes)
+
+    if not cliente:
+        print("\n@@@ Cliente não encontrado! @@@")
+        return
+
+    conta = recuperar_conta_cliente(cliente)
+    if not conta:
+        return
+
     print("\n================ EXTRATO ================")
-    print("Não foram realizadas movimentações." if not extrato else extrato)
-    print(f"\nSaldo: R$ {saldo:.2f}")
+    extrato = ""
+    tem_transacao = False
+    for transacao in conta.historico.gerar_relatorio():
+        tem_transacao = True
+        extrato += f"\n{transacao['data']}\n{transacao['tipo']}:\n\tR$ {transacao['valor']:.2f}"
+
+    if not tem_transacao:
+        extrato = "Não foram realizadas movimentações"
+
+    print(extrato)
+    print(f"\nSaldo:\n\tR$ {conta.saldo:.2f}")
     print("==========================================")
 
 
-def saque(*, saldo, valor, extrato, limite, numero_saques, limite_saques):
-    excedeu_saldo = valor > saldo
-    excedeu_limite = valor > limite
-    excedeu_saques = numero_saques >= limite_saques
+@log_transacao
+def criar_cliente(clientes):
+    cpf = input("Informe o CPF (somente número): ")
+    cliente = filtrar_cliente(cpf, clientes)
 
-    if excedeu_saldo:
-        print("Operação falhou! Você não tem saldo suficiente.")
+    if cliente:
+        print("\n@@@ Já existe cliente com esse CPF! @@@")
+        return
 
-    elif excedeu_limite:
-        print("Operação falhou! O valor do saque excede o limite.")
+    nome = input("Informe o nome completo: ")
+    data_nascimento = input("Informe a data de nascimento (dd-mm-aaaa): ")
+    endereco = input(
+        "Informe o endereço (logradouro, nro - bairro - cidade/sigla estado): "
+    )
 
-    elif excedeu_saques:
-        print("Operação falhou! Número máximo de saques excedido.")
+    cliente = PessoaFisica(
+        nome=nome, data_nascimento=data_nascimento, cpf=cpf, endereco=endereco
+    )
 
-    elif valor > 0:
-        saldo -= valor
-        extrato += f"Saque: R$ {valor:.2f}\n"
-        numero_saques += 1
+    clientes.append(cliente)
 
-    else:
-        print("Operação falhou! O valor informado é inválido.")
-
-    return saldo, extrato, numero_saques
+    print("\n=== Cliente criado com sucesso! ===")
 
 
-while True:
+@log_transacao
+def criar_conta(numero_conta, clientes, contas):
+    cpf = input("Informe o CPF do cliente: ")
+    cliente = filtrar_cliente(cpf, clientes)
 
-    opcao = input(menu)
+    if not cliente:
+        print("\n@@@ Cliente não encontrado, fluxo de criação de conta encerrado! @@@")
+        return
 
-    if opcao == 'u':
-        usuarios.append(criar_usuario())
+    conta = ContaCorrente.nova_conta(
+        cliente=cliente, numero=numero_conta, limite=500, limite_saques=50
+    )
+    contas.append(conta)
+    cliente.contas.append(conta)
 
-    if opcao == 'l':
-        listar_usuario()
+    print("\n=== Conta criada com sucesso! ===")
 
-    if opcao == 'c':
-        contas.append(criar_conta(usuarios))
 
-    if opcao == 'a':
-        listar_conta()
+def listar_contas(contas):
+    for conta in ContasIterador(contas):
+        print("=" * 100)
+        print(textwrap.dedent(str(conta)))
 
-    if opcao == "d":
-        valor = float(input("Informe o valor do depósito: "))
-        saldo, extrato = deposito(saldo, valor, extrato)
 
-    elif opcao == "s":
-        valor = float(input("Informe o valor do saque: "))
-        saldo, extrato, numero_saques = saque(
-            saldo=saldo,
-            valor=valor,
-            extrato=extrato,
-            limite=limite,
-            numero_saques=numero_saques,
-            limite_saques=LIMITE_SAQUES
-        )
+def main():
+    clientes = []
+    contas = []
 
-    elif opcao == "e":
-        extrato_bancario(saldo, extrato=extrato)
+    while True:
+        opcao = menu()
+        match opcao:
+            case "d":
+                depositar(clientes)
 
-    elif opcao == "q":
-        break
+            case "s":
+                sacar(clientes)
 
-    else:
-        print("Operação inválida, por favor selecione novamente a operação desejada.")
+            case "e":
+                exibir_extrato(clientes)
+
+            case "nu":
+                criar_cliente(clientes)
+
+            case "nc":
+                numero_conta = len(contas) + 1
+                criar_conta(numero_conta, clientes, contas)
+
+            case "lc":
+                listar_contas(contas)
+
+            case "q":
+                break
+
+            case _:
+                print(
+                    "\n@@@ Operação inválida, por favor selecione novamente a operação desejada. @@@"
+                )
+
+
+main()
