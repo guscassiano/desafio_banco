@@ -1,5 +1,0 @@
-[2025-11-08 01:15:44] Função 'criar_cliente' executada com argumentos ([<PessoaFisica: ('1')>],) e {}. Retornou None
-[2025-11-08 01:19:09] Função 'criar_conta' executada com argumentos (1, [<PessoaFisica: ('1')>], [<ContaCorrente: ('0001', '1', 'Gustavo')>]) e {}. Retornou None
-[2025-11-08 01:19:15] Função 'depositar' executada com argumentos ([<PessoaFisica: ('1')>],) e {}. Retornou None
-[2025-11-08 01:19:27] Função 'depositar' executada com argumentos ([<PessoaFisica: ('1')>],) e {}. Retornou None
-[2025-11-08 01:22:15] Função 'criar_cliente' executada com argumentos ([<PessoaFisica: ('2')>],) e {}. Retornou None
